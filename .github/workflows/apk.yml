@@ -1,0 +1,70 @@
+name: Gerar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Testar regras e salas
+        run: |
+          node test/sim.test.mjs
+          node test/net.test.mjs
+      - name: Testar salas pela internet de verdade
+        run: NET_REAL=1 timeout 90 node test/net.test.mjs
+      - name: Compilar o jogo
+        run: |
+          npm install --no-save --no-package-lock three@0.170.0 esbuild@0.24.0
+          node build.mjs
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      # mantém a mesma assinatura entre versões, para atualizar sem desinstalar
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: assinatura-debug-v1
+      - run: gradle -p android assembleDebug
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk PlantaoNaFornalha.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: PlantaoNaFornalha.apk }
+  testar-no-android:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - run: mv PlantaoNaFornalha.apk app.apk
+      - name: Liberar aceleração do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -no-audio
+          script: bash test/emulador.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: evidencias, path: evidencias }
+  publicar:
+    needs: [apk, testar-no-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: Publicar para baixar no celular
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${{ github.run_number }}" PlantaoNaFornalha.apk --repo "$GITHUB_REPOSITORY" --title "Plantão na Fornalha 1.0.${{ github.run_number }}" --notes "Baixe o arquivo PlantaoNaFornalha.apk no celular e instale."

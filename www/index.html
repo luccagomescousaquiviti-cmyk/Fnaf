@@ -1,0 +1,88 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Plantão na Fornalha</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#e9e2d0;font:14px/1.35 sans-serif;touch-action:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+button{font:bold 15px sans-serif;color:#f1ead8;background:#2a2226e6;border:2px solid #8b6a48;border-radius:10px;padding:10px 16px;min-height:44px;touch-action:manipulation}
+button:active{filter:brightness(1.6)}button:disabled{opacity:.35}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;overflow:auto;background:radial-gradient(#3a1018b0,#050305f2);z-index:20;text-align:center}
+h1{font:bold 34px Georgia,serif;color:#f3d58a;text-shadow:0 0 18px #a02020}h2{font:bold 22px Georgia,serif;color:#f3d58a}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.col{display:flex;flex-direction:column;gap:8px;width:min(330px,90vw)}
+input[type=text]{font:bold 18px monospace;padding:10px;border-radius:8px;border:2px solid #8b6a48;background:#111;color:#fff;text-align:center;width:100%;user-select:text;-webkit-user-select:text}
+input[type=range]{width:200px}
+.big{font:bold 40px monospace;letter-spacing:8px;color:#fff}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#hud button{pointer-events:auto}
+#clock{position:absolute;top:8px;right:14px;text-align:right;font:bold 24px monospace;text-shadow:0 0 6px #000}
+#clock small{display:block;font-size:12px;color:#bbb}
+#power{position:absolute;left:14px;bottom:8px;font:bold 17px monospace;text-shadow:0 0 6px #000}
+#usage i{display:inline-block;width:10px;height:14px;margin-right:3px;background:#3d5}
+#usage i:nth-child(3){background:#dd3}#usage i:nth-child(4){background:#e92}#usage i:nth-child(n+5){background:#e33}
+.side{position:absolute;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px}
+.side button{width:84px;height:72px}
+#sideL{left:10px}#sideR{right:10px}
+button.on{background:#a5231fee;border-color:#ffb08a}button.lit{background:#c9a21aee;color:#111;border-color:#fff2a0}
+#camBtn{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:44%;max-width:360px}
+#monitor{position:absolute;inset:0;box-shadow:inset 0 0 90px #000}
+#static{position:absolute;inset:0;width:100%;height:100%;opacity:.045;mix-blend-mode:screen;image-rendering:pixelated}
+#camName{position:absolute;left:62px;top:10px;font:bold 18px monospace;text-shadow:0 0 5px #000}
+#camName b{color:#f33;animation:blink 1s infinite}@keyframes blink{50%{opacity:0}}
+#map{position:absolute;right:8px;bottom:8px;height:min(78vh,420px);aspect-ratio:30/39;background:#000a;border:1px solid #999;border-radius:8px}
+#map .room{position:absolute;border:1px solid #777;background:#ffffff0d}
+#map button{position:absolute;transform:translate(-50%,-50%);min-height:0;padding:0;border-radius:6px;font-size:11px}
+#map .cam{width:44px;height:30px;line-height:12px}#map .cam.sel{background:#3b8c3b;border-color:#dfd}
+#map .door{width:28px;height:28px;background:#1f5a2c;border-color:#8f8}#map .door.on{background:#b3261e;border-color:#fbb}
+#map .who{position:absolute;font-size:10px;color:#8cf;pointer-events:none;transform:translateX(-50%)}
+#team{position:absolute;top:60px;left:50%;transform:translateX(-50%);font-size:12px;text-shadow:0 0 4px #000;white-space:nowrap}
+#monitor #camHint{position:absolute;left:62px;top:36px;font-size:12px;color:#bbb}
+#flash{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:15}
+#toast{position:fixed;top:40px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:8px;z-index:30}
+</style></head><body>
+<canvas id="view"></canvas><div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="monitor" class="hidden"><canvas id="static" width="160" height="90"></canvas><div id="camName"></div><div id="camHint">Quadrados: portas • CAM: trocar câmera</div><div id="map"></div></div>
+  <div id="clock"><span id="hour">00:00</span><small id="nightLabel"></small></div>
+  <div id="team"></div>
+  <div id="power">Energia <span id="pct">100</span>%<div id="usage"></div></div>
+  <div class="side" id="sideL"><button id="doorL">PORTA</button><button id="lightL">LUZ</button></div>
+  <div class="side" id="sideR"><button id="doorR">PORTA</button><button id="lightR">LUZ</button></div>
+  <button id="camBtn">▲ MONITOR ▲</button>
+  <button id="pauseBtn" style="position:absolute;top:8px;left:8px;display:none">II</button>
+</div>
+
+<div id="menu" class="screen">
+  <h1>PLANTÃO NA FORNALHA</h1><div>Sobreviva até as 06:00 na pizzaria Bella Fornalha</div>
+  <div class="col">
+    <button id="soloBtn">Jogar sozinho</button><button id="multiBtn">Multiplayer online</button>
+    <div class="row"><button id="optBtn">Gráficos e som</button><button id="helpBtn">Como jogar</button></div>
+  </div>
+</div>
+<div id="nights" class="screen hidden"><h2>Escolha a noite</h2><div class="row" id="nightList"></div>
+  <div id="custom" class="col hidden"></div><div class="row"><button class="back">Voltar</button></div></div>
+<div id="multi" class="screen hidden"><h2>Multiplayer (2 a 4)</h2><div class="col">
+  <input type="text" id="nick" maxlength="14" placeholder="Seu nome">
+  <button id="createBtn">Criar sala</button>
+  <input type="text" id="codeInput" maxlength="5" placeholder="CÓDIGO" autocapitalize="characters" autocomplete="off">
+  <button id="joinBtn">Entrar na sala</button><div id="multiMsg"></div><button class="back">Voltar</button></div></div>
+<div id="lobby" class="screen hidden"><h2>Sala</h2><div class="big" id="roomCode"></div><div class="row"><button id="shareBtn">Compartilhar código</button></div>
+  <div id="playerList"></div><div id="lobbyMsg"></div><div class="row"><button id="startBtn">Escolher noite e começar</button><button id="leaveBtn">Sair</button></div></div>
+<div id="options" class="screen hidden"><h2>Gráficos e som</h2>
+  <div class="row">Qualidade: <button data-q="low">Baixa</button><button data-q="medium">Média</button><button data-q="high">Alta</button></div>
+  <div class="row">FPS máximo: <button data-fps="30">30</button><button data-fps="45">45</button><button data-fps="60">60</button></div>
+  <div class="row">Volume <input type="range" id="vol" min="0" max="100"></div>
+  <div class="row"><button class="back">Voltar</button></div></div>
+<div id="help" class="screen hidden"><h2>Como jogar</h2><div style="max-width:620px;text-align:left">
+  • Arraste a tela para olhar para os lados.<br>• <b>LUZ</b>: segure para ver quem está na porta. <b>PORTA</b>: fecha ou abre.<br>
+  • <b>MONITOR</b>: câmeras e todas as portas da pizzaria.<br>• Porta fechada, luz e monitor gastam energia.<br>
+  • O urso para enquanto é observado. A raposa só avança quando ninguém olha o teatro.<br>• Portas internas podem ser arrombadas; as do escritório não.</div><button class="back">Voltar</button></div>
+<div id="pause" class="screen hidden"><h2>Pausa</h2><div class="col"><button id="resumeBtn">Continuar</button><button id="quitBtn">Sair para o menu</button></div></div>
+<div id="end" class="screen hidden"><h1 id="endTitle"></h1><div id="endText"></div><div class="row"><button id="againBtn">Jogar de novo</button><button id="nextBtn">Próxima noite</button><button id="endMenuBtn">Menu</button></div></div>
+<div id="loading" class="screen"><h2>Preparando a pizzaria…</h2></div>
+<div id="toast" class="hidden"></div>
+<script src="game.js"></script>
+</body></html>

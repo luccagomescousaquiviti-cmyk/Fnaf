@@ -1,0 +1,24 @@
+// Salas: criar, entrar, ações, estado, sala cheia. Com NET_REAL=1 usa os servidores públicos da internet.
+import assert from 'node:assert/strict';
+import { hostRoom, joinRoom, BROKERS } from '../src/net.js';
+import { startBroker } from './broker.mjs';
+const real = process.env.NET_REAL === '1';
+const server = real ? null : await startBroker(9801);
+const brokers = real ? BROKERS : ['ws://127.0.0.1:9801'];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const got = { actions: [], states: [], left: [], started: null };
+const none = () => {};
+const host = await hostRoom('Ana', { onPlayers: none, onAction: (a, id) => got.actions.push([a, id]), onLeave: id => got.left.push(id), onEnd: none }, brokers);
+console.log('sala', host.code);
+const guest = () => ({ onPlayers: none, onStart: c => got.started = c, onState: s => got.states.push(s), onEnd: none });
+const g = [];
+for (const n of ['Bia', 'Caio', 'Duda']) g.push(await joinRoom(host.code, n, guest(), brokers));
+assert.equal(host.players.length, 4);
+await assert.rejects(joinRoom(host.code, 'Eva', guest(), brokers), /cheia/);
+host.start({ night: 1 }); await wait(1200);
+g[0].act({ type: 'door', id: 'L' }); host.send({ t: 'state', s: { power: 77 } }); await wait(1500);
+assert.equal(got.started.night, 1); assert.equal(got.actions[0][0].id, 'L'); assert.equal(got.states.at(-1).power, 77);
+g[2].close(); await wait(1500); assert.equal(host.players.length, 3); assert.equal(got.left.length, 1);
+g[0].close(); g[1].close(); host.close(); await wait(300); server?.close();
+console.log('rede OK', real ? '(servidor público)' : '(local)');
+process.exit(0);
